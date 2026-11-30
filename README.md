@@ -38,17 +38,27 @@ Then tell students **one command**:
 bash /nfs/turbo/<lab>/<you>/<course>/join.sh
 ```
 
-### Updating packages mid-term
-Edit `environment.yml`, then `./classenv.sh setup`. Pip-installed packages and
-removed packages are not cleanly handled by an in-place update; if anything looks
-off, use `./classenv.sh setup --rebuild` (deletes and recreates the env).
-Avoid updating while students are running notebooks: it can break live kernels.
+## Each term
 
-### Next semester / next year (recommended)
-Don't reuse last year's environment. Copy `env.conf`, change `KERNEL_NAME`,
-`DISPLAY_NAME` and `SHARE_DIR` (e.g. `climate588-2026`), run `setup`, and send
-students the new `join.sh` path. Old and new kernels coexist, so nothing breaks
-for anyone still on the old one. Run `cleanup` on the old one when finished.
+The environment is meant to be **reused**. You usually don't need to rebuild it.
+
+1. **Start of term:** run `./classenv.sh check`. If it reports healthy, you're done.
+   Students use the same `join.sh` command as before, and anyone who joined
+   previously already has the link.
+2. **If packages need to change:** edit `environment.yml`, then run
+   `./classenv.sh setup` (an in-place update), then `./classenv.sh check`.
+3. **If something is badly broken:** run `./classenv.sh setup --rebuild`, ideally
+   before the term starts. Pip-installed or removed packages are not cleanly
+   handled by an in-place update, and rebuilding can break running kernels.
+4. **Only if a course needs a different package set:** make a new copy. Copy
+   `env.conf`, change `KERNEL_NAME`, `DISPLAY_NAME` and `SHARE_DIR`
+   (e.g. `climate588-2026`), run `setup`, and send students the new `join.sh`
+   path. Old and new kernels coexist. Run `cleanup` on the old one when finished.
+
+`setup` writes `environment.exported.yml` listing exactly what was installed, so
+you can see what a reused environment contains.
+
+Avoid updating while students are running notebooks: it can break live kernels.
 
 ### End of term
 ```bash
@@ -82,6 +92,8 @@ environments, so a personal environment is cleaner for anything big.
 | `Could not load module 'mamba...'` | Module names change after cluster software updates. `module spider mamba`, update `MAMBA_MODULE` in `env.conf`. |
 | Conda complains about terms of service / `defaults` channel | Make sure `environment.yml` uses `conda-forge` + `nodefaults` only. |
 | `Disk quota exceeded` during setup | Package cache fills your home. `setup` already redirects it to `SHARE_DIR/.pkgs`; check Turbo quota too. |
+| `TypeError ... extra_items` at the kernelspec step | `typing_extensions` is too old for `jupyter_client`. Make sure `typing_extensions>=4.13` is in `environment.yml`, then re-run `setup` (or `--rebuild`). |
+| Kernel points at the wrong Python (e.g. the mamba module) | Run `./classenv.sh check`; it compares the kernelspec's Python with the env's. Re-run `setup` to fix. Also check `~/.local/share/jupyter/kernels/` for an old real directory with the same name. |
 | Student: kernel not in the list | `bash join.sh --check`. Usually a missing link or the student isn't in the Turbo group. |
 | Student: `Permission denied` | Parent directory missing execute bit, or student not in the group. Run `./classenv.sh check`. |
 | Kernel starts then dies / geo libraries say "PROJ/GDAL data not found" | Re-run `setup` (it writes `GDAL_DATA`/`PROJ_DATA` into the kernelspec). |
@@ -100,4 +112,5 @@ environments, so a personal environment is cleaner for anything big.
 - Student script is generated with baked-in values, handles stale links, and has `--check`.
 - Permissions use `u+rwX,g+rX,o-rwx` (files are no longer all marked executable).
 - Cleanup requires typing the kernel name and only deletes known subdirectories.
-
+- Environment is reused year to year by default; new copies are only for courses
+  that need a different package set.

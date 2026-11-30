@@ -9,6 +9,7 @@ channels:
 
 dependencies:
   - python=3.12
+  - typing_extenstions>=4.13
   - ipykernel          # pulls in ipython, jupyter_client, jupyter_core
   - numpy
   - pandas
