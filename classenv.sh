@@ -7,6 +7,7 @@
 #   ./classenv.sh cleanup             delete env, kernel and join.sh
 #
 # All settings live in env.conf (next to this script, or set CLASSENV_CONF).
+# If SHARE_DIR is blank in env.conf, 'setup' asks for it (and can save it).
 
 set -euo pipefail
 
@@ -15,17 +16,69 @@ CONFIG_FILE="${CLASSENV_CONF:-$SCRIPT_DIR/env.conf}"
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 
+save_share_dir() {
+    # Write the chosen SHARE_DIR back into env.conf (only the SHARE_DIR line changes).
+    if [ ! -w "$CONFIG_FILE" ]; then
+        echo "Cannot write $CONFIG_FILE. Set this line in it yourself:"
+        echo "    SHARE_DIR=\"$SHARE_DIR\""
+        return 0
+    fi
+    if ! grep -q '^SHARE_DIR=' "$CONFIG_FILE"; then
+        printf 'SHARE_DIR="%s"\n' "$SHARE_DIR" >> "$CONFIG_FILE"
+    else
+        local tmp line
+        tmp="$(mktemp)"
+        while IFS= read -r line || [ -n "$line" ]; do
+            if [[ "$line" == SHARE_DIR=* ]]; then printf 'SHARE_DIR="%s"\n' "$SHARE_DIR"
+            else printf '%s\n' "$line"; fi
+        done < "$CONFIG_FILE" > "$tmp"
+        cat "$tmp" > "$CONFIG_FILE"     # keeps the file's existing permissions
+        rm -f "$tmp"
+    fi
+    echo "Saved SHARE_DIR to $CONFIG_FILE"
+}
+
+prompt_share_dir() {
+    [ -t 0 ] || die "SHARE_DIR is not set in $CONFIG_FILE and there is no terminal to ask on. Set it in the file and re-run."
+    echo "SHARE_DIR is not set yet."
+    echo "This is the directory that will hold the shared env, kernel and join.sh"
+    echo "(for example /nfs/turbo/<lab>/<you>/$KERNEL_NAME)."
+    local ans
+    while true; do
+        read -r -p "Shared directory (absolute path): " ans
+        ans="${ans%/}"
+        if [[ "$ans" =~ ^/[A-Za-z0-9._/+@:-]+$ ]]; then break; fi
+        echo "Please enter an absolute path using only letters, digits and . _ / + @ : -"
+    done
+    SHARE_DIR="$ans"
+    read -r -p "Save it to $CONFIG_FILE so you aren't asked again? [Y/n] " ans
+    case "$ans" in
+        [Nn]*) echo "Not saved (you will be asked again next time)." ;;
+        *)     save_share_dir ;;
+    esac
+}
+
 load_config() {
+    local interactive="${1:-}"
     [ -f "$CONFIG_FILE" ] || die "Config file not found: $CONFIG_FILE"
     # shellcheck disable=SC1090
     source "$CONFIG_FILE"
 
     local v
-    for v in KERNEL_NAME DISPLAY_NAME SHARE_DIR ENV_YML; do
+    for v in KERNEL_NAME DISPLAY_NAME ENV_YML; do
         [ -n "${!v:-}" ] || die "$v is not set in $CONFIG_FILE"
     done
     [[ "$KERNEL_NAME" =~ ^[A-Za-z0-9._-]+$ ]] \
         || die "KERNEL_NAME may only contain letters, digits, '.', '_' and '-'"
+
+    SHARE_DIR="${SHARE_DIR:-}"
+    if [ -z "$SHARE_DIR" ]; then
+        if [ "$interactive" = "prompt" ]; then
+            prompt_share_dir
+        else
+            die "SHARE_DIR is not set in $CONFIG_FILE. Run './classenv.sh setup' to be asked for it, or set it in the file."
+        fi
+    fi
     [[ "$SHARE_DIR" == /* && "$SHARE_DIR" != "/" ]] \
         || die "SHARE_DIR must be an absolute path (got '$SHARE_DIR')"
 
@@ -272,7 +325,7 @@ main() {
     local cmd="${1:-}"
     [ -n "$cmd" ] && shift
     case "$cmd" in
-        setup)   load_config; cmd_setup "$@" ;;
+        setup)   load_config prompt; cmd_setup "$@" ;;
         check)   load_config; cmd_check ;;
         cleanup) load_config; cmd_cleanup ;;
         *)       usage ;;
@@ -282,4 +335,3 @@ main() {
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     main "$@"
 fi
-
